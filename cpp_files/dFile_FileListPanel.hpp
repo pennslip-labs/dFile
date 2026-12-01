@@ -33,6 +33,7 @@ class dFile_FileListPanel : public wxPanel {
         */
         void PopulateListCtrl(); 
         void ClearList(); // clears list ctrl to help prime for new files
+        void SortFiles(); // sorts files using currentSortColumn and sortAscending (does not refresh the list)
 
         // event handlers
         void OnItemActivated(wxListEvent& evt); // envent handler for when an item in the list is activated via double click or enter
