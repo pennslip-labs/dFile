@@ -29,13 +29,18 @@ dFile is a file manager application that combines retro aesthetics with practica
 
 1. **wxWidgets 3.2.x or later** - Cross-platform GUI toolkit
    - Ubuntu/Debian: `sudo apt-get install libwxgtk3.2-dev`
+   - Fedora: `sudo dnf install wxGTK-devel`
    - macOS: `brew install wxwidgets`
    - Windows: Download from [wxwidgets.org](https://www.wxwidgets.org/downloads/)
 
 2. **C++ Compiler**
-   - **Linux**: GCC 7+ or Clang 5+
+   - **Ubuntu/Debian**: GCC 7+ or Clang 5+
      ```bash
      sudo apt-get install build-essential
+     ```
+   - **Fedora**: GCC
+     ```bash
+     sudo dnf install gcc-c++
      ```
    - **macOS**: Xcode Command Line Tools
      ```bash
@@ -43,21 +48,12 @@ dFile is a file manager application that combines retro aesthetics with practica
      ```
    - **Windows**: MSVC 2017+ or MinGW
 
-3. **CMake** (optional, if using CMake build system)
-   ```bash
-   # Ubuntu/Debian
-   sudo apt-get install cmake
-   
-   # macOS
-   brew install cmake
-   ```
-
 ## Installation & Setup
 
 ### Clone the Repository
 
 ```bash
-git clone https://github.com/slipnut44/dFile.git
+git clone https://github.com/pennslip-labs/dFile.git
 cd dFile
 ```
 
@@ -67,6 +63,17 @@ cd dFile
 ```bash
 sudo apt-get update
 sudo apt-get install libwxgtk3.2-dev build-essential
+```
+
+#### Linux (Fedora)
+```bash
+sudo dnf install wxGTK-devel gcc-c++
+```
+
+`wxGTK-devel` installs wxWidgets 3.2 for GTK 3 and pulls in `wxBase-devel`, which provides the `wx-config` tool the build uses. Check it is available with:
+
+```bash
+wx-config --version   # should print 3.2.x
 ```
 
 #### macOS
@@ -80,52 +87,51 @@ brew install wxwidgets
 
 ## Building
 
-### Using Make (Recommended)
+### Linux (Ubuntu/Debian or Fedora) and macOS
+
+Use the build script in `cpp_files/`. It takes the source files followed by the name of the program to create, and skips `hello.cpp` (a separate wxWidgets test app):
 
 ```bash
-cd dFile/cpp_files
-make
+cd cpp_files
+./compile_code.sh *.cpp dFile
 ```
 
-The compiled executable will be generated in the `build/` or `bin/` directory.
+This creates the `dFile` program in `cpp_files/`. The build is the same on every Linux distribution once the dependencies above are installed.
 
-### Using CMake (if available)
+### Manual Compilation (GCC/Clang)
+
+If you'd rather run the compiler yourself, from `cpp_files/`:
 
 ```bash
-mkdir build
-cd build
-cmake ..
-make
+g++ -std=c++17 dFile_Launcher.cpp dFile_Frame.cpp dFile_FileListPanel.cpp \
+    dFile_DirectoryScanner.cpp -o dFile `wx-config --cxxflags --libs`
 ```
 
-### Using Visual Studio (Windows)
+Don't include `hello.cpp`: it has its own entry point and the build will fail.
 
-1. Open the Visual Studio solution file (if available)
-2. Select Release or Debug configuration
-3. Build the solution (Ctrl+Shift+B)
+### Windows
 
-### Compiler Flags (Manual Compilation)
+There is no Visual Studio project yet. Build with MinGW from a shell where `wx-config` is available, using the manual command above, or add the source files (except `hello.cpp`) to a new Visual Studio project that links wxWidgets.
 
-If compiling manually with GCC/Clang:
+### CMake
 
-```bash
-g++ -std=c++11 -o dFile cpp_files/dFile_Launcher.cpp cpp_files/*.cpp \
-    `wx-config --cxxflags --libs`
-```
+A CMake build is planned (see `docs/ROADMAP.md`, Phase 3) but not available yet.
 
 ## Running the Application
 
 ### After Building
 
+From `cpp_files/`:
+
 ```bash
-# Linux/macOS
-./bin/dFile
+# Linux (Ubuntu/Debian or Fedora) / macOS
+./dFile
 
 # Windows
 dFile.exe
 
-# Open with specific directory
-./bin/dFile /home/user/Documents
+# Open a specific directory
+./dFile ~/Documents
 ```
 
 ### Command Line Arguments
@@ -136,10 +142,21 @@ dFile [DIRECTORY]
 
 **Examples:**
 ```bash
-dFile                  # Opens current directory
+dFile                  # Opens your home folder
 dFile ~/Documents      # Opens Documents folder
 dFile /tmp             # Opens /tmp directory
 ```
+
+If the directory can't be opened, dFile shows an error and opens your home folder instead.
+
+### Navigating
+
+| Action | How |
+| --- | --- |
+| Open a folder | Double-click it, or select it and press Enter |
+| Go up a folder | Double-click the `..` row, or press Backspace or Alt+Up |
+| Open a file | Double-click it to open it in its default application |
+| Sort | Click a column header; click again to reverse |
 
 ## Project Structure
 

@@ -45,7 +45,7 @@ These are small fixes, best done before adding more code.
 - [ ] **Merge the two `dFile_Frame` constructors.** They are near copies of each other. Make the default one call the other with `"~/"`.
 - [ ] **Stop committing compiled programs.** Add a `.gitignore` covering `*.exe` and `*.o`, then `git rm --cached cpp_files/dFileApp.exe`.
 - [ ] **Move to a real build system.** Replace `compile_code.sh` with a `CMakeLists.txt` that leaves out `hello.cpp` (or move that file to `extras/`). The README already says CMake is optional.
-- [ ] **Fix the clone URL in the README.** It points to `slipnut44/dFile`, but the repo is now `pennslip-labs/dFile`.
+- [x] **Fix the clone URL in the README.** It points to `slipnut44/dFile`, but the repo is now `pennslip-labs/dFile`.
 - [ ] **Fix the typos in the comments.** For example "sued" should be "used" and "seciton" should be "section" (`dFile_SidebarPanel.cpp`), and "over riden" should be "overridden" (`dFile_Launcher.cpp`).
 
 ## Phase 4: Unbuilt panels
