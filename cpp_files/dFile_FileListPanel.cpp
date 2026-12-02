@@ -4,6 +4,7 @@
 #include "dFile_DefSize.hpp"
 #include "dFile_wxDataFormat.hpp"
 #include <stdio.h>
+#include <algorithm>
 #include "dFile_Frame.hpp"
 
 using namespace std;
@@ -116,7 +117,12 @@ void dFile_FileListPanel::OnItemSelected(wxListEvent &evt) {
 }
 
 void dFile_FileListPanel::OnColumnClicked(wxListEvent &evt) {
-    // TODO: Implement if needed
+    int column = evt.GetColumn();
+    if (column < 0) return; // clicked outside of any column header
+
+    // clicking the same column flips the direction, a new column starts ascending
+    bool ascending = (column == currentSortColumn) ? !sortAscending : true;
+    SortByColumn(column, ascending);
 }
 
 void dFile_FileListPanel::LoadDirectory(const wxString &path) {
@@ -129,6 +135,7 @@ void dFile_FileListPanel::LoadDirectory(const wxString &path) {
     }
     
     files = dir_scanner.get_file_vect();
+    SortFiles(); // keep the user's chosen sort when changing directories
 }
 
 void dFile_FileListPanel::RefreshList(bool load_dir) {
@@ -140,40 +147,48 @@ void dFile_FileListPanel::RefreshList(bool load_dir) {
     for (int i = 0; i < 4; i++) {
         listCtrl->SetColumnWidth(i, wxLIST_AUTOSIZE);
     }
+
+#if wxCHECK_VERSION(3, 1, 6)
+    // show an arrow on the sorted column header
+    listCtrl->ShowSortIndicator(currentSortColumn, sortAscending);
+#endif
+}
+
+void dFile_FileListPanel::SortFiles() {
+    const int column = currentSortColumn;
+    const bool ascending = sortAscending;
+
+    // compares the chosen column only. returns <0, 0, or >0 like strcmp
+    auto compareKey = [column](const fMetaData &a, const fMetaData &b) -> int {
+        switch (column) {
+            case 1: return wxString::FromUTF8(a.type).CmpNoCase(wxString::FromUTF8(b.type));
+            case 2: return (a.size < b.size) ? -1 : (a.size > b.size) ? 1 : 0;
+            case 3: return (a.modified < b.modified) ? -1 : (a.modified > b.modified) ? 1 : 0;
+            default: return 0; // column 0 (name) is handled by the tie breaker below
+        }
+    };
+
+    // strict weak ordering: directories always come first (in either direction),
+    // then the chosen column, then the name as a tie breaker so equal keys keep a
+    // predictable order.
+    std::sort(files.begin(), files.end(),
+        [&compareKey, ascending](const fMetaData &a, const fMetaData &b) {
+            if (a.isDirectory != b.isDirectory) return a.isDirectory;
+
+            int result = compareKey(a, b);
+            if (result == 0) {
+                result = wxString::FromUTF8(a.name).CmpNoCase(wxString::FromUTF8(b.name));
+            }
+            return ascending ? result < 0 : result > 0;
+        });
 }
 
 void dFile_FileListPanel::SortByColumn(int columnIndex, bool ascending) {
-    switch (columnIndex) {
-        case 0:
-            std::sort(files.begin(), files.end(), 
-            [] (const fMetaData &a, const fMetaData &b) {
-                if (a.isDirectory && !b.isDirectory) return a.isDirectory > b.isDirectory;
-                return wxString::FromUTF8(a.name).Cmp(wxString::FromUTF8(b.name)) > 0;
-            });
-            break;
-        case 1:
-            std::sort(files.begin(), files.end(),
-            [] (const fMetaData &a, const fMetaData &b) {
-                if (a.isDirectory && !b.isDirectory) return a.isDirectory > b.isDirectory;
-                return wxString::FromUTF8(a.type).Cmp(wxString::FromUTF8(b.type)) > 0;
-            });
-            break;
-        case 2:
-            std::sort(files.begin(), files.end(), 
-            [] (const fMetaData &a, const fMetaData &b) {
-                if (a.isDirectory && !b.isDirectory) return a.isDirectory > b.isDirectory;
-                return a.size > b.size;
-            });
-            break;
-        case 3:
-            std::sort(files.begin(), files.end(),
-            [] (const fMetaData &a, const fMetaData &b) {
-                if (a.isDirectory && !b.isDirectory) return a.isDirectory > b.isDirectory;
-                return a.modified > b.modified;
-            });
-            break;
-    }
+    if (columnIndex < 0 || columnIndex > 3) return;
 
+    currentSortColumn = columnIndex;
+    sortAscending = ascending;
+    SortFiles();
     RefreshList(false);
 }
 
@@ -187,7 +202,7 @@ int dFile_FileListPanel::GetSelectedIndex() const {
 
 fMetaData dFile_FileListPanel::GetSelectedFile() const {
     int index = GetSelectedIndex();
-    if (index >= 0 && index < files.size()) {
+    if (index >= 0 && static_cast<size_t>(index) < files.size()) {
         return files[index];
     }
     return fMetaData{"", "", 0, 0, false, false};
