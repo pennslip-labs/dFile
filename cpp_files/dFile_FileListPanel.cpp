@@ -1,11 +1,20 @@
-// TODO: implement header file and class def. get to a point where file list is visible and interactable
+/**
+ * @author Shamar Pennant
+ * @date 08/02/26
+ *
+ * displays the contents of a directory and handles navigation:
+ * opening folders, going up to the parent, opening files with
+ * their default application, and sorting by column.
+ */
 
 #include "dFile_FileListPanel.hpp"
 #include "dFile_DefSize.hpp"
 #include "dFile_wxDataFormat.hpp"
-#include <stdio.h>
 #include <algorithm>
 #include "dFile_Frame.hpp"
+#include "wx/filename.h"
+#include "wx/log.h"
+#include "wx/utils.h"
 
 using namespace std;
 
@@ -29,6 +38,7 @@ dFile_FileListPanel::dFile_FileListPanel(wxWindow* parent, wxWindowID id, dFile_
     listCtrl->Bind(wxEVT_LIST_ITEM_ACTIVATED, &dFile_FileListPanel::OnItemActivated, this);
     listCtrl->Bind(wxEVT_LIST_ITEM_SELECTED, &dFile_FileListPanel::OnItemSelected, this);
     listCtrl->Bind(wxEVT_LIST_COL_CLICK, &dFile_FileListPanel::OnColumnClicked, this);
+    listCtrl->Bind(wxEVT_KEY_DOWN, &dFile_FileListPanel::OnKeyDown, this);
 
     wxBoxSizer* sizer = new wxBoxSizer(wxVERTICAL);
     sizer->Add(listCtrl, 1, wxEXPAND | wxALL, 0);
@@ -36,16 +46,34 @@ dFile_FileListPanel::dFile_FileListPanel(wxWindow* parent, wxWindowID id, dFile_
 }   
 
 void dFile_FileListPanel::PopulateListCtrl() {
-    int i = 0;
-    for (const fMetaData &fmd : files) {
-        int row = listCtrl->InsertItem(i, fmd.isDirectory ? wxString::FromUTF8(fmd.name + " >") : wxString::FromUTF8(fmd.name));
-        
-        listCtrl->SetItem(row, 1, wxString::FromUTF8(fmd.type));
-        listCtrl->SetItem(row, 2, format_size_to_wxStr(fmd.size));
-        listCtrl->SetItem(row, 3, format_date_to_wxStr(fmd.modified));
+    long row = 0;
 
+    // ".." row to go up a level, unless we are already at the root
+    if (HasParentDirectory()) {
+        listCtrl->InsertItem(row, "..");
+        listCtrl->SetItem(row, 1, "parent");
+        listCtrl->SetItemData(row, PARENT_ROW);
+        row++;
+    }
+
+    if (files.empty()) {
+        // greyed out row so an empty folder doesn't look broken
+        listCtrl->InsertItem(row, "(this folder is empty)");
+        listCtrl->SetItemData(row, EMPTY_ROW);
+        listCtrl->SetItemTextColour(row, wxSystemSettings::GetColour(wxSYS_COLOUR_GRAYTEXT));
+        return;
+    }
+
+    for (size_t i = 0; i < files.size(); i++) {
+        const fMetaData &fmd = files[i];
+        wxString name = wxString::FromUTF8(fmd.name);
+
+        listCtrl->InsertItem(row, fmd.isDirectory ? name + " >" : name);
+        listCtrl->SetItem(row, 1, wxString::FromUTF8(fmd.type));
+        listCtrl->SetItem(row, 2, fmd.isDirectory ? wxString() : format_size_to_wxStr(fmd.size));
+        listCtrl->SetItem(row, 3, format_date_to_wxStr(fmd.modified));
         listCtrl->SetItemData(row, i);
-        i++;
+        row++;
     }
 }
 
@@ -53,67 +81,53 @@ void dFile_FileListPanel::ClearList() {
     listCtrl->DeleteAllItems();
 }
 
+wxString dFile_FileListPanel::GetFullPath(const fMetaData &file) const {
+    wxFileName fn = wxFileName::DirName(currentPath);
+    if (file.isDirectory) {
+        fn.AppendDir(wxString::FromUTF8(file.name));
+        return fn.GetPath();
+    }
+    fn.SetFullName(wxString::FromUTF8(file.name));
+    return fn.GetFullPath();
+}
+
+bool dFile_FileListPanel::HasParentDirectory() const {
+    if (currentPath.empty()) return false;
+    return wxFileName::DirName(currentPath).GetDirCount() > 0;
+}
+
 void dFile_FileListPanel::OnItemActivated(wxListEvent &evt) {
-    long listItemIndex = evt.GetIndex();
-    
-    if (listItemIndex == -1) {
-        //TODO: REMOVE
-        cout << "DEBUG: No item selected!" << endl;
+    long row = evt.GetIndex();
+    if (row == -1) return;
+
+    wxUIntPtr data = listCtrl->GetItemData(row);
+    if (data == PARENT_ROW) {
+        NavigateUp();
         return;
     }
-    
-    long mfdIndex = listCtrl->GetItemData(listItemIndex);
-    
-    if (mfdIndex >= 0 && mfdIndex < (long)files.size()) {
-        const fMetaData &file = files[mfdIndex];
-        
-        if (file.isDirectory) {
-            // Handle special case for "current directory has nothing..."
-            if (file.name == "current directory has nothing...") {
-                //TODO: REMOVE
-                cout << "DEBUG: Empty directory placeholder clicked" << endl;
-                return;
-            }
-            
-            // Build the new path
-            wxString new_path = currentPath;
-            
-            // Ensure path ends with separator
-            if (!new_path.EndsWith(wxFileName::GetPathSeparator())) {
-                new_path += wxFileName::GetPathSeparator();
-            }
-            
-            // Append directory name
-            new_path += wxString::FromUTF8(file.name);
-            
-            // Ensure directory path ends with separator for display
-            if (!new_path.EndsWith(wxFileName::GetPathSeparator())) {
-                new_path += wxFileName::GetPathSeparator();
-            }
-            
-            //TODO: REMOVE
-            cout << "DEBUG: Navigating to directory: " << new_path.ToStdString() << endl;
-            
-            // Navigate to the new directory
-            LoadDirectory(new_path);
-            RefreshList(false);
-            
-            // Update frame title
-            if (df_frame) {
-                df_frame->set_current_directory(new_path);
-                df_frame->update_title();
-            }
-        } else {
-            // Handle file click (you might want to open the file)
-            // TODO: REMOVE
-            cout << "DEBUG: File clicked: " << file.name << endl;
-            // TODO: Add file opening logic here
-        }
+    if (data == EMPTY_ROW || data >= files.size()) return;
+
+    const fMetaData &file = files[data];
+    if (file.isDirectory) {
+        NavigateTo(GetFullPath(file));
+    } else {
+        OpenFile(file);
     }
 }
 
 void dFile_FileListPanel::OnItemSelected(wxListEvent &evt) {
-    // TODO: Implement if needed
+    // will update the details panel once it exists (roadmap phase 4)
+    evt.Skip();
+}
+
+void dFile_FileListPanel::OnKeyDown(wxKeyEvent &evt) {
+    // Backspace or Alt+Up goes to the parent folder
+    int key = evt.GetKeyCode();
+    if (key == WXK_BACK || (key == WXK_UP && evt.AltDown())) {
+        NavigateUp();
+        return;
+    }
+    evt.Skip(); // let the list handle arrows, enter, etc.
 }
 
 void dFile_FileListPanel::OnColumnClicked(wxListEvent &evt) {
@@ -125,17 +139,78 @@ void dFile_FileListPanel::OnColumnClicked(wxListEvent &evt) {
     SortByColumn(column, ascending);
 }
 
-void dFile_FileListPanel::LoadDirectory(const wxString &path) {
-    currentPath = path;
-    files.clear();
-    
-    dFile_DirectoryScanner dir_scanner(path);
-    if (!dir_scanner.scan_dir()) {
-        cout << "error in loading directory..." << endl;
+// turns any folder path into one consistent form: absolute, ~ expanded,
+// no trailing separator (except for the root itself)
+static wxString CanonicalDirPath(const wxString &path) {
+    wxFileName dn = wxFileName::DirName(expand_file_paths(path));
+    if (dn.GetDirCount() == 0) {
+        return dn.GetPath(wxPATH_GET_VOLUME | wxPATH_GET_SEPARATOR);
     }
-    
+    return dn.GetPath(wxPATH_GET_VOLUME);
+}
+
+bool dFile_FileListPanel::LoadDirectory(const wxString &path) {
+    wxString expanded = CanonicalDirPath(path);
+
+    dFile_DirectoryScanner dir_scanner(expanded);
+    if (!dir_scanner.scan_dir()) {
+        // leave the current folder and list untouched
+        return false;
+    }
+
+    currentPath = expanded;
     files = dir_scanner.get_file_vect();
     SortFiles(); // keep the user's chosen sort when changing directories
+    return true;
+}
+
+bool dFile_FileListPanel::NavigateTo(const wxString &path) {
+    if (!LoadDirectory(path)) {
+        wxLogError("Could not open folder \"%s\".\nIt may not exist, or you may not have permission to read it.", path);
+        return false;
+    }
+
+    RefreshList(false);
+    if (listCtrl->GetItemCount() > 0) {
+        listCtrl->SetItemState(0, wxLIST_STATE_FOCUSED, wxLIST_STATE_FOCUSED);
+    }
+
+    if (df_frame) {
+        df_frame->on_directory_changed(currentPath);
+    }
+    return true;
+}
+
+bool dFile_FileListPanel::NavigateUp() {
+    if (!HasParentDirectory()) return false;
+
+    wxFileName fn = wxFileName::DirName(currentPath);
+    wxString leaving = fn.GetDirs().Last();
+    fn.RemoveLastDir();
+
+    if (!NavigateTo(fn.GetPath(wxPATH_GET_VOLUME | wxPATH_GET_SEPARATOR))) return false; // canonicalised in LoadDirectory
+
+    // select the folder we just came out of so the user keeps their place
+    for (long row = 0; row < listCtrl->GetItemCount(); row++) {
+        wxUIntPtr data = listCtrl->GetItemData(row);
+        if (data < files.size() && files[data].isDirectory &&
+            wxString::FromUTF8(files[data].name) == leaving) {
+            listCtrl->SetItemState(row, wxLIST_STATE_SELECTED | wxLIST_STATE_FOCUSED,
+                                   wxLIST_STATE_SELECTED | wxLIST_STATE_FOCUSED);
+            listCtrl->EnsureVisible(row);
+            break;
+        }
+    }
+    return true;
+}
+
+bool dFile_FileListPanel::OpenFile(const fMetaData &file) {
+    wxString path = GetFullPath(file);
+    if (!wxLaunchDefaultApplication(path)) {
+        wxLogError("Could not open \"%s\".\nNo application is set up to open this kind of file.", path);
+        return false;
+    }
+    return true;
 }
 
 void dFile_FileListPanel::RefreshList(bool load_dir) {
@@ -197,7 +272,12 @@ int dFile_FileListPanel::GetSelectedIndex() const {
     if (selected == -1) {
         return -1;
     }
-    return listCtrl->GetItemData(selected);
+
+    wxUIntPtr data = listCtrl->GetItemData(selected);
+    if (data == PARENT_ROW || data == EMPTY_ROW) {
+        return -1; // the ".." row and the empty folder row are not files
+    }
+    return static_cast<int>(data);
 }
 
 fMetaData dFile_FileListPanel::GetSelectedFile() const {

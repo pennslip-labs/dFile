@@ -13,7 +13,6 @@ dFile_Frame::dFile_Frame() {
     container = new wxPanel(main_frame);
     
     dFile_FileListPanel* file_list_panel = new dFile_FileListPanel(container, wxID_ANY, this);
-    file_list_panel->LoadDirectory(current_directory);
     
     container_sizer = new wxBoxSizer(wxVERTICAL);
     container_sizer->Add(file_list_panel, 1, wxEXPAND | wxALL, 0);
@@ -23,7 +22,10 @@ dFile_Frame::dFile_Frame() {
     frame_sizer->Add(container, 1, wxEXPAND | wxALL, 0);
     main_frame->SetSizer(frame_sizer);
     
-    file_list_panel->RefreshList(false);
+    // fall back to the home folder if the requested one can't be opened
+    if (!file_list_panel->NavigateTo(current_directory)) {
+        file_list_panel->NavigateTo(wxGetHomeDir());
+    }
 }
 
 // Constructor with directory parameter
@@ -36,7 +38,6 @@ dFile_Frame::dFile_Frame(const wxString &loaded_directory) {
     container = new wxPanel(main_frame);
     
     dFile_FileListPanel* file_list_panel = new dFile_FileListPanel(container, wxID_ANY, this);
-    file_list_panel->LoadDirectory(current_directory);
     
     container_sizer = new wxBoxSizer(wxVERTICAL);
     container_sizer->Add(file_list_panel, 1, wxEXPAND | wxALL, 0);
@@ -46,7 +47,10 @@ dFile_Frame::dFile_Frame(const wxString &loaded_directory) {
     frame_sizer->Add(container, 1, wxEXPAND | wxALL, 0);
     main_frame->SetSizer(frame_sizer);
     
-    file_list_panel->RefreshList(false);
+    // fall back to the home folder if the requested one can't be opened
+    if (!file_list_panel->NavigateTo(current_directory)) {
+        file_list_panel->NavigateTo(wxGetHomeDir());
+    }
 }
 
 // Getter functions
@@ -81,6 +85,11 @@ void dFile_Frame::set_frame_sizer(wxBoxSizer* new_sizer) {
 
 void dFile_Frame::set_main_frame(wxFrame* new_frame) { 
     main_frame = new_frame;
+}
+
+void dFile_Frame::on_directory_changed(const wxString &new_directory) {
+    current_directory = new_directory;
+    update_title();
 }
 
 void dFile_Frame::update_title() {

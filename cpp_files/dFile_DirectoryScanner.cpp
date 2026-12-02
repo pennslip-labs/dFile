@@ -85,7 +85,8 @@ bool dFile_DirectoryScanner::scan_dir() {
 
             // ensuring that file size can be retrieved safely as well
             uintmax_t file_size = 0;
-            if (!fn.IsDir()) { // only grab the file size for files
+            bool is_dir = wxDir::Exists(full_path_to_file);
+            if (!is_dir) { // only grab the file size for files
                 wxULongLong size = fn.GetSize();
                 if (size != wxInvalidSize) file_size = size.GetValue();
                 else cout << "Invalid size for \"" + wxTempStr.ToStdString() + "\", setting to 0" << endl;
@@ -93,11 +94,11 @@ bool dFile_DirectoryScanner::scan_dir() {
 
             // now building the fMetaData struct
             fMetaData tmpMD = {
-                wxTempStr.ToStdString(),                // get the file name
-                fn.GetExt().ToStdString(),              // grab the extension
+                std::string(wxTempStr.ToUTF8()),        // get the file name (utf-8, read back with FromUTF8)
+                std::string(fn.GetExt().ToUTF8()),      // grab the extension
                 file_size,                              // get the file size (unitmax_t)
                 ts,                                     // grab the modification time
-                wxDir::Exists(full_path_to_file),       // check if it's a directory
+                is_dir,                                 // check if it's a directory
                 false                                   // check if it's a symlink
             };
 
@@ -109,24 +110,8 @@ bool dFile_DirectoryScanner::scan_dir() {
             contin = open_dir.GetNext(&wxTempStr);
         }
 
-        // if the file vector is empty, then it indicates that the current dir is empty as well
-        if (file_vect.empty()) {
-            // can return a pseudo file that says as the name that theres no files(?)
-            // get the current time stamp
-            std::time_t timeStamp; 
-            std::time(&timeStamp);
-            fMetaData tmpMD = { // pseudo file detailing thats theres nothing in the dir
-                "current directory has nothing...",
-                "foo",
-                0,
-                timeStamp,
-                false,
-                false
-            };
-
-            file_vect.push_back(tmpMD);
-            return true;
-        } 
+        // an empty folder is a successful scan with an empty file_vect.
+        // the file list shows its own "(this folder is empty)" row.
     }
     return true;
 }

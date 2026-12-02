@@ -54,9 +54,8 @@ class dFile_DirectoryScanner {
         void rmv_oldest_path_from_history();                // removes the oldest path in history
         /* the big boi scanner. given that this object has the current directory,
             scan it, and then pull file metadata and save it in the files
-            vector. if nothing is found, then a pseudo file will be pushed
-            into the vector with a name that  displays "current directory
-            has nothing..." and returns false. returns true on success */
+            vector. an empty folder leaves the vector empty and still
+            returns true. returns false if the folder can't be opened */
         bool scan_dir();                                    
 };
 

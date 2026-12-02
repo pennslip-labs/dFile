@@ -24,6 +24,10 @@ class dFile_FileListPanel : public wxPanel {
         std::vector<fMetaData> files; // current path files info
         dFile_Frame *df_frame; // used to help refresh the frame title
 
+        // item data markers for rows that are not entries in files
+        static const wxUIntPtr PARENT_ROW = static_cast<wxUIntPtr>(-1); // the ".." row
+        static const wxUIntPtr EMPTY_ROW = static_cast<wxUIntPtr>(-2);  // "(this folder is empty)"
+
         int currentSortColumn = 0; // used to indicate the volumn being used for sorting
         bool sortAscending = true; // indicating the direction of the sort
 
@@ -33,12 +37,16 @@ class dFile_FileListPanel : public wxPanel {
         */
         void PopulateListCtrl(); 
         void ClearList(); // clears list ctrl to help prime for new files
+        wxString GetFullPath(const fMetaData& file) const; // builds the full path of an entry in the current folder
+        bool HasParentDirectory() const; // false when the current folder is the root
+        bool OpenFile(const fMetaData& file); // opens a file with its default application
         void SortFiles(); // sorts files using currentSortColumn and sortAscending (does not refresh the list)
 
         // event handlers
         void OnItemActivated(wxListEvent& evt); // envent handler for when an item in the list is activated via double click or enter
         void OnItemSelected(wxListEvent& evt); // event handler for when an item in the list is selected
         void OnColumnClicked(wxListEvent& evt); // event handler for when a column is clicked
+        void OnKeyDown(wxKeyEvent& evt); // Backspace / Alt+Up go to the parent folder
 
     public:
         /**constructory. takes in a parent object pointer, an assigned window id (left as default), 
@@ -47,10 +55,15 @@ class dFile_FileListPanel : public wxPanel {
         */
         dFile_FileListPanel(wxWindow* parent, wxWindowID id = wxID_ANY, dFile_Frame *frame = nullptr);
 
-        /**uses the directory scanner to load file meta within the currently saved file directory. 
-         * takes in const wxString path to use for the scan
+        /**uses the directory scanner to load file meta for the given path. on failure the current
+         * folder and file list are left untouched and false is returned
          */
-        void LoadDirectory(const wxString& path);
+        bool LoadDirectory(const wxString& path);
+        /**loads the given folder, refreshes the list and updates the frame title. shows an error
+         * and stays put if the folder can't be opened
+         */
+        bool NavigateTo(const wxString& path);
+        bool NavigateUp(); // goes to the parent folder. does nothing at the root
         /**refreshes the list ctrl. uses bool load to indicate whether or not to load the directory
          * again
          */
