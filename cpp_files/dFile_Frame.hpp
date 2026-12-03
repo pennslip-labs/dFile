@@ -43,6 +43,7 @@ class dFile_Frame {
         void set_frame_sizer(wxBoxSizer* new_sizer);               // sets a new sizer for the frame given wxBoxSizer new_sizer
         void set_main_frame(wxFrame* new_frame);                   // sets a new frame given wxFrame new_frame
         void update_title();                                       // updates the title of the window given the current frame_name
+        void on_directory_changed(const wxString &new_directory);  // called by the file list after it navigates. records the folder and updates the title
 };
 
 #endif
