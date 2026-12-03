@@ -37,6 +37,7 @@ class dFile_FileListPanel : public wxPanel {
         */
         void PopulateListCtrl(); 
         void ClearList(); // clears list ctrl to help prime for new files
+        void AutoSizeColumns(); // sizes each column to its header, or to its widest entry if that is wider
         wxString GetFullPath(const fMetaData& file) const; // builds the full path of an entry in the current folder
         bool HasParentDirectory() const; // false when the current folder is the root
         bool OpenFile(const fMetaData& file); // opens a file with its default application

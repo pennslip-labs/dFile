@@ -218,15 +218,30 @@ void dFile_FileListPanel::RefreshList(bool load_dir) {
     if (load_dir) LoadDirectory(currentPath);
     PopulateListCtrl();
 
-    // Auto-size columns
-    for (int i = 0; i < 4; i++) {
-        listCtrl->SetColumnWidth(i, wxLIST_AUTOSIZE);
-    }
-
 #if wxCHECK_VERSION(3, 1, 6)
-    // show an arrow on the sorted column header
+    // show an arrow on the sorted column header. done before sizing so the
+    // header width includes the arrow
     listCtrl->ShowSortIndicator(currentSortColumn, sortAscending);
 #endif
+
+    AutoSizeColumns();
+}
+
+void dFile_FileListPanel::AutoSizeColumns() {
+    // each column is as wide as its header by default, and grows to fit the
+    // widest entry in that column when an entry is wider than the header
+    for (int i = 0; i < listCtrl->GetColumnCount(); i++) {
+        listCtrl->SetColumnWidth(i, wxLIST_AUTOSIZE_USEHEADER);
+        int header_width = listCtrl->GetColumnWidth(i);
+
+        int content_width = 0;
+        if (listCtrl->GetItemCount() > 0) {
+            listCtrl->SetColumnWidth(i, wxLIST_AUTOSIZE);
+            content_width = listCtrl->GetColumnWidth(i);
+        }
+
+        listCtrl->SetColumnWidth(i, std::max(header_width, content_width));
+    }
 }
 
 void dFile_FileListPanel::SortFiles() {
